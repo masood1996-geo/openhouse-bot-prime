@@ -22,6 +22,7 @@ jobs:
           uv run ruff format --check
           openhouse/challenges.py
           openhouse/circuit_breaker.py
+          openhouse/crawler/ai_scraper_prime.py
           openhouse/failure_classification.py
           openhouse/recovery.py
           openhouse/redaction.py
@@ -29,6 +30,7 @@ jobs:
           scripts/source_report.py
           test/test_challenges.py
           test/test_circuit_breaker.py
+          test/crawler/test_ai_scraper_prime.py
           test/test_concurrent_dedup.py
           test/test_failure_classification.py
           test/test_hunter_reliability.py
