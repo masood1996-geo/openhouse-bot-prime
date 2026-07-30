@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: uv sync --extra dev --frozen
+      - name: Run deterministic offline suite with coverage
+        run: |
+          uv run coverage erase
+          uv run coverage run --branch --source=openhouse -m pytest test/ --ignore=test/test_chrome_wrapper.py -m "not live"
+          uv run coverage report --fail-under=45
+        env:
+          OPENHOUSE_HEADLESS_BROWSER: true
