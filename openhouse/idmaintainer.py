@@ -37,16 +37,27 @@ class IdMaintainer:
         connection = getattr(self.threadlocal, 'connection', None)
         if connection is None:
             try:
-                self.threadlocal.connection = lite.connect(self.db_name)
+                self.threadlocal.connection = lite.connect(
+                    self.db_name,
+                    timeout=30,
+                )
                 connection = self.threadlocal.connection
                 cur = self.threadlocal.connection.cursor()
+                cur.execute("PRAGMA busy_timeout = 30000")
                 cur.execute('CREATE TABLE IF NOT EXISTS processed (ID INTEGER)')
                 cur.execute('CREATE TABLE IF NOT EXISTS executions (timestamp timestamp)')
                 cur.execute('CREATE TABLE IF NOT EXISTS exposes (id INTEGER, created TIMESTAMP, \
                                     crawler STRING, details BLOB, PRIMARY KEY (id, crawler))')
                 cur.execute('CREATE TABLE IF NOT EXISTS users \
                                     (id INTEGER PRIMARY KEY, settings BLOB)')
-                cur.execute('CREATE INDEX IF NOT EXISTS idx_processed_id ON processed(ID)')
+                cur.execute(
+                    "DELETE FROM processed WHERE rowid NOT IN "
+                    "(SELECT MIN(rowid) FROM processed GROUP BY ID)"
+                )
+                cur.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS "
+                    "idx_processed_id ON processed(ID)"
+                )
                 cur.execute('CREATE INDEX IF NOT EXISTS idx_exposes_created ON exposes(created)')
                 cur.execute('CREATE INDEX IF NOT EXISTS idx_exposes_crawler ON exposes(crawler)')
                 self.threadlocal.connection.commit()
@@ -54,6 +65,14 @@ class IdMaintainer:
                 logger.error("Error %s:", error.args[0])
                 raise error
         return connection
+
+    def close(self):
+        """Close the current thread's SQLite connection, if one is open."""
+
+        connection = getattr(self.threadlocal, 'connection', None)
+        if connection is not None:
+            connection.close()
+            del self.threadlocal.connection
 
     def is_processed(self, expose_id):
         """Returns true if an expose has already been processed"""
@@ -65,10 +84,17 @@ class IdMaintainer:
 
     def mark_processed(self, expose_id):
         """Mark an expose as processed in the database"""
+        return self.claim_processed(expose_id)
+
+    def claim_processed(self, expose_id):
+        """Atomically claim an ID and return True only for the first caller."""
+
         logger.debug('mark_processed(%d)', expose_id)
         cur = self.get_connection().cursor()
-        cur.execute('INSERT INTO processed VALUES(?)', (expose_id,))
+        cur.execute('INSERT OR IGNORE INTO processed VALUES(?)', (expose_id,))
+        claimed = cur.rowcount == 1
         self.get_connection().commit()
+        return claimed
 
     def save_expose(self, expose):
         """Saves an expose to a database"""

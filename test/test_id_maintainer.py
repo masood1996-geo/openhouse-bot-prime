@@ -58,11 +58,11 @@ def test_ids_are_added_to_maintainer():
     config = StringConfig(string=IdMaintainerTest.DUMMY_CONFIG)
     config.set_searchers([DummyCrawler()])
     id_watch = IdMaintainer(":memory:")
-    id_watch.mark_processed = Mock(wraps=id_watch.mark_processed)
+    id_watch.claim_processed = Mock(wraps=id_watch.claim_processed)
     hunter = Hunter(config, id_watch)
     exposes = hunter.hunt_flats()
     assert count(exposes) > 4
-    assert id_watch.mark_processed.call_count == 24
+    assert id_watch.claim_processed.call_count == 24
 
 def test_exposes_are_saved_to_maintainer():
     config = StringConfig(string=IdMaintainerTest.CONFIG_WITH_FILTERS)

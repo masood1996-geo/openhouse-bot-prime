@@ -57,6 +57,9 @@ class AlreadySeenFilter(AbstractFilter):
 
     def is_interesting(self, expose):
         """Returns true if an expose should be kept in the pipeline"""
+        claim = getattr(self.id_watch, "claim_processed", None)
+        if callable(claim):
+            return bool(claim(expose["id"]))
         if not self.id_watch.is_processed(expose['id']):
             self.id_watch.mark_processed(expose['id'])
             return True
