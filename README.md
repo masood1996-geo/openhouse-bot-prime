@@ -16,11 +16,16 @@ readiness.
 
 The source catalog is Berlin-specific:
 
-- 139 catalogued Berlin sources.
-- 86 entries in the default `priority` scope, of which 81 expose crawlable URLs.
-- 18 catalog entries currently match source-specific crawler implementations.
-- Remaining crawlable entries use generic parsing or an explicitly configured
-  LLM/managed fallback.
+<!-- source-report:start -->
+- Catalogued Berlin sources: **139**
+- Default `priority` scope: **86** entries / **81** crawlable URLs
+- Source-specific crawler matches: **18** catalogued / **17** enabled
+- Crawlable sources requiring generic or configured fallback: **116**
+- Intake-only catalog entries: **6**
+- Priority tiers: community=8, core=16, high=18, low=45, medium=52
+- City/region catalog: Berlin only
+<!-- source-report:end -->
+
 - Discovery code also contains country-aware portal seeds. Those are dynamically
   discoverable candidates, not proof that every city, country, or portal is actively
   monitored.
@@ -105,6 +110,8 @@ and fallback compatibility and should be validated before unattended use.
 
 Prefer environment variables for secrets. Do not commit API keys, bot tokens,
 cookies, proxy credentials, generated runtime configuration, or SQLite databases.
+The interactive runner keeps generated configuration in memory; operational logs
+and event payloads apply central credential/session redaction.
 
 ```yaml
 database_location: .
