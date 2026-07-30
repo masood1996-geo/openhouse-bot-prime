@@ -170,7 +170,16 @@ class Immobilienscout(Crawler):
             except ImportError:
                 logger.warning("Selenium could not be loaded for WAF bypass.")
             except Exception as e:
-                logger.warning(f"WAF bypass failed: {e}")
+                logger.warning("WAF handling failed (%s)", type(e).__name__)
+
+        if listings_res.status_code != 200:
+            error = requests.HTTPError(
+                f"ImmoScout API returned HTTP {listings_res.status_code}"
+            )
+            error.response = listings_res
+            raise error
+        if "totalResults" not in listings:
+            raise ValueError("ImmoScout API response has no totalResults field")
 
         no_of_results = listings.get("totalResults", 0)
 

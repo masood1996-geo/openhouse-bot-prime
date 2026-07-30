@@ -121,8 +121,12 @@ class CooperativeCrawler(Crawler):
         try:
             soup = self.get_page(search_url)
         except Exception as exc:
-            logger.warning("CooperativeCrawler: fetch failed for %s: %s", search_url, exc)
-            return []
+            logger.warning(
+                "CooperativeCrawler: fetch failed for %s (%s)",
+                search_url,
+                type(exc).__name__,
+            )
+            raise
         entries = self.extract_data(soup, base_url=search_url)
         if entries:
             logger.info("CooperativeCrawler: %d listings from %s", len(entries), search_url[:80])

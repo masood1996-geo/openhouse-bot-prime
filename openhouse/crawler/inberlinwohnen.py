@@ -60,7 +60,10 @@ class InBerlinWohnen(Crawler):
             if listings:
                 return listings
         except Exception as e:
-            logger.warning("InBerlinWohnen: API fetch failed: %s", e)
+            logger.warning(
+                "InBerlinWohnen: API fetch failed (%s)",
+                type(e).__name__,
+            )
         soup = self.get_page(search_url)
         entries = self.extract_data(soup)
         logger.info("InBerlinWohnen: Found %d listings via HTML", len(entries))
@@ -120,7 +123,10 @@ class InBerlinWohnen(Crawler):
         except json.JSONDecodeError:
             logger.warning("InBerlinWohnen: API returned non-JSON response")
         except requests.RequestException as e:
-            logger.warning("InBerlinWohnen: Request failed: %s", e)
+            logger.warning(
+                "InBerlinWohnen: Request failed (%s)",
+                type(e).__name__,
+            )
 
         logger.info("InBerlinWohnen: Found %d listings via API", len(entries))
         return entries

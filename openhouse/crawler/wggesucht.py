@@ -95,7 +95,7 @@ def is_verified_company(row: Tag) -> bool:
 # pylint: disable=too-many-return-statements
 def parse_expose_element_to_details(row: Tag, crawler: str) -> Optional[Dict]:
     """Parse an Expose soup element to an Expose details dictionary"""
-    title_row = row.find('h2', {"class": "truncate_title"})
+    title_row = row.find(['h2', 'h3'], {"class": "truncate_title"})
     if title_row is None or not isinstance(title_row, Tag):
         logger.warning("No title found - skipping")
         return None
@@ -222,8 +222,8 @@ class WgGesucht(Crawler):
         resp = sess.get(url, headers=self.HEADERS)
 
         if resp.status_code not in (200, 405):
-            logger.error("Got response (%i): %s",
-                         resp.status_code, resp.content)
+            logger.error("Got response status %i", resp.status_code)
+            resp.raise_for_status()
         if self.config.use_proxy():
             return self.get_soup_with_proxy(url)
         if driver is not None:

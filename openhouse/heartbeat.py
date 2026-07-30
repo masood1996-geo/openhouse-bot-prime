@@ -6,7 +6,7 @@ from openhouse.notifiers import SenderApprise, SenderMattermost, SenderTelegram,
 from openhouse.exceptions import HeartbeatException
 
 
-def interval2counter(interval: str) -> int:
+def interval2counter(interval: str | int | float | None) -> int:
     """Transform the string interval to sleeper counter frequencies"""
     if interval is None:
         return 0
@@ -27,7 +27,7 @@ class Heartbeat:
     notifier: Notifier
     interval: int
 
-    def __init__(self, config: YamlConfig, interval: str):
+    def __init__(self, config: YamlConfig, interval: str | int | float):
         notifiers = config.notifiers()
 
         if 'mattermost' in notifiers:

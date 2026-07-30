@@ -21,3 +21,7 @@ boundary to avoid unbounded restart loops.
 
 The older smart-crawler counter remains isolated to its standalone asynchronous
 batch helper. It is not described as system-wide protection.
+
+The base crawler's older process-local dead-URL cache remains as a narrow transport
+optimization. A cached cooldown now raises a typed failure instead of returning an
+empty-success result, so the top-level breaker remains authoritative and observable.

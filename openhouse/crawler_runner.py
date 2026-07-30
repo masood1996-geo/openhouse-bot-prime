@@ -1,11 +1,8 @@
 import time
 import threading
 import logging
-import traceback
-import yaml
-from pathlib import Path
 
-from openhouse.config import Config
+from openhouse.config import YamlConfig
 from openhouse.heartbeat import Heartbeat
 from openhouse.idmaintainer import IdMaintainer
 from openhouse.hunter import Hunter
@@ -13,6 +10,8 @@ from openhouse.time_utils import get_random_time_jitter
 from openhouse.bot_events import (
     EventBus, BotEvent, BotEventName, BotEventStatus,
 )
+from openhouse.failure_classification import classify_failure
+from openhouse.redaction import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -37,25 +36,29 @@ def _safe_hunt(hunter, event_bus, cycle=None):
         hunter.hunt_flats()
         return True
     except Exception as exc:
+        classification = classify_failure(exc)
         detail = (
-            f"Cycle {cycle} failed: {str(exc)[:200]}"
+            f"Cycle {cycle} failed ({classification.metadata['error_type']})"
             if cycle is not None else
-            f"Initial crawl failed: {str(exc)[:200]}"
+            "Initial crawl failed "
+            f"({classification.metadata['error_type']})"
         )
-        logger.error("%s\n%s", detail, traceback.format_exc())
+        logger.error("%s", detail)
         if cycle is None:
             event_bus.emit(
                 BotEventName.BOT_ERROR,
                 status=BotEventStatus.FAILED,
                 detail=detail,
-                data={"error": str(exc)[:200]},
+                data=classification.metadata,
+                failure_class=classification.failure_class,
             )
         else:
             event_bus.emit(
                 BotEventName.LOOP_CYCLE_END,
                 status=BotEventStatus.FAILED,
                 detail=detail,
-                data={"cycle": cycle, "error": str(exc)[:200]},
+                data={"cycle": cycle, **classification.metadata},
+                failure_class=classification.failure_class,
             )
         return False
 
@@ -99,6 +102,8 @@ def _generate_openhouse_config(user_prefs, ai_urls):
             "sleeping_time": 600,
             "random_jitter": True,
         },
+        "circuit_breaker": user_prefs.get("circuit_breaker", {}),
+        "recovery": user_prefs.get("recovery", {}),
         "llm_fallback": {
             "enabled": _as_bool(user_prefs.get("llm_fallback_enabled", False), False),
         },
@@ -176,10 +181,9 @@ def run_bot(user_prefs, ai_urls):
                 _os.environ["BLACKBOX_MODEL"] = _model
         logger.info("Set %s from config (provider: %s)", _env_var, _provider)
     
-    with open("bot_runtime_config.yaml", "w", encoding="utf-8") as f:
-        yaml.dump(dynamic_config, f)
-        
-    config = Config("bot_runtime_config.yaml")
+    # Keep generated credentials in memory instead of creating a plaintext
+    # runtime configuration file in the working directory.
+    config = YamlConfig(dynamic_config)
     config.init_searchers()
 
     # Initialize shared event bus
@@ -190,12 +194,18 @@ def run_bot(user_prefs, ai_urls):
     target_urls = config.target_urls()
     print(f"\n[*] Loaded {len(target_urls)} target URLs:")
     for u in target_urls:
-        print(f"    -> {u}")
+        print(f"    -> {redact_text(u)}")
     notifiers_list = config.notifiers()
     print(f"[*] Active notifiers: {notifiers_list}")
     if 'telegram' in notifiers_list:
-        print(f"    -> Telegram bot token: ...{str(config.telegram_bot_token() or '')[-8:]}")
-        print(f"    -> Telegram receivers: {config.telegram_receiver_ids()}")
+        print(
+            "    -> Telegram bot token configured: "
+            f"{bool(config.telegram_bot_token())}"
+        )
+        print(
+            "    -> Telegram receivers configured: "
+            f"{len(config.telegram_receiver_ids())}"
+        )
 
     event_bus.emit(
         BotEventName.CONFIG_LOADED,
@@ -225,10 +235,20 @@ def run_bot(user_prefs, ai_urls):
         try:
             _warm_processed_ids(hunter, config, id_watch)
         except Exception as exc:
-            logger.error("Initial DB warm-up failed: %s\n%s", exc, traceback.format_exc())
-            print("[!] Initial DB warm-up failed, but the background monitor will keep retrying.")
+            classification = classify_failure(exc)
+            logger.error(
+                "Initial DB warm-up failed (%s)",
+                classification.metadata["error_type"],
+            )
+            print(
+                "[!] Initial DB warm-up failed; the scheduled loop will "
+                "continue under its recovery and circuit policies."
+            )
     elif not _safe_hunt(hunter, event_bus):
-        print("[!] Initial crawl failed, but the background monitor will keep retrying.")
+        print(
+            "[!] Initial crawl failed; the scheduled loop will continue under "
+            "its recovery and circuit policies."
+        )
     
     # 2. Launch background monitoring
     def _background_loop():
@@ -245,7 +265,10 @@ def run_bot(user_prefs, ai_urls):
             try:
                 counter = heartbeat.send_heartbeat(counter)
             except Exception as e:
-                logger.warning("Heartbeat failed (non-fatal): %s", e)
+                logger.warning(
+                    "Heartbeat failed (non-fatal, %s)",
+                    type(e).__name__,
+                )
 
             sleep_period = config.loop_period_seconds()
             if config.random_jitter_enabled():
@@ -270,7 +293,8 @@ def run_bot(user_prefs, ai_urls):
                     if consecutive_failures >= max_consecutive_failures:
                         logger.warning(
                             "%d consecutive crawl failures — bot may be stuck. "
-                            "Will keep retrying.", consecutive_failures
+                            "Circuit and recovery policies remain active.",
+                            consecutive_failures,
                         )
                     continue
                 consecutive_failures = 0
@@ -282,20 +306,28 @@ def run_bot(user_prefs, ai_urls):
                 )
             except Exception as e:
                 consecutive_failures += 1
+                classification = classify_failure(e)
                 logger.error(
-                    "Crawl cycle %d FAILED (failure #%d): %s\n%s",
-                    cycle + 1, consecutive_failures, e, traceback.format_exc()
+                    "Crawl cycle %d failed (failure #%d, %s)",
+                    cycle + 1,
+                    consecutive_failures,
+                    classification.metadata["error_type"],
                 )
                 event_bus.emit(
                     BotEventName.LOOP_CYCLE_END,
                     status=BotEventStatus.FAILED,
-                    detail=f"Cycle {cycle + 1} failed: {str(e)[:200]}",
-                    data={"cycle": cycle + 1, "error": str(e)[:200]},
+                    detail=(
+                        f"Cycle {cycle + 1} failed "
+                        f"({classification.metadata['error_type']})"
+                    ),
+                    data={"cycle": cycle + 1, **classification.metadata},
+                    failure_class=classification.failure_class,
                 )
                 if consecutive_failures >= max_consecutive_failures:
                     logger.warning(
                         "%d consecutive crawl failures — bot may be stuck. "
-                        "Will keep retrying.", consecutive_failures
+                        "Circuit and recovery policies remain active.",
+                        consecutive_failures,
                     )
 
         logger.info("Background loop exited: loop_is_active() is False")

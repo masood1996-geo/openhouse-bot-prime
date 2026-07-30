@@ -1,19 +1,25 @@
 """Default OpenHouse implementation for the command line"""
 import time
-import traceback
 import re
-import requests
 import os
+from pathlib import Path
 
 from openhouse.logging import logger
 from openhouse.config import YamlConfig
 from openhouse.filter import Filter
 from openhouse.processor import ProcessorChain
 from openhouse.captcha.captcha_solver import CaptchaUnsolvableError
-from openhouse.exceptions import ConfigException
-from openhouse.bot_events import (
-    EventBus, BotEvent, BotEventName, BotEventStatus, FailureClass,
+from openhouse.exceptions import (
+    ConfigException,
+    CrawlCycleBlocked,
+    CrawlCycleFailed,
 )
+from openhouse.bot_events import (
+    EventBus, BotEvent, BotEventName, BotEventStatus,
+)
+from openhouse.circuit_breaker import CircuitBreakerRegistry
+from openhouse.failure_classification import classify_failure
+from openhouse.recovery import RecoveryContext, RecoveryEngine, RecoveryLedger
 
 
 def _build_poll_intervals():
@@ -43,7 +49,14 @@ class Hunter:
     # extra crawl on the next process start.
     _last_crawled: dict = {}
 
-    def __init__(self, config: YamlConfig, id_watch, event_bus: EventBus = None):
+    def __init__(
+        self,
+        config: YamlConfig,
+        id_watch,
+        event_bus: EventBus | None = None,
+        circuit_registry: CircuitBreakerRegistry | None = None,
+        recovery_engine: RecoveryEngine | None = None,
+    ):
         self.config = config
         if not isinstance(self.config, YamlConfig):
             raise ConfigException(
@@ -51,6 +64,66 @@ class Hunter:
         self.id_watch = id_watch
         self.events = event_bus or EventBus()
         self._poll_intervals = _build_poll_intervals()
+        state_dir = self._runtime_state_dir(id_watch)
+
+        breaker_config = self.config.get("circuit_breaker", {}) or {}
+        breaker_path = breaker_config.get("persistence_path")
+        if breaker_path is None and state_dir is not None:
+            breaker_path = state_dir / "openhouse_circuit_breakers.json"
+        self.circuit_breakers = circuit_registry or CircuitBreakerRegistry(
+            failure_threshold=int(
+                breaker_config.get("failure_threshold", 3)
+            ),
+            cooldown_seconds=float(
+                breaker_config.get("cooldown_seconds", 3600)
+            ),
+            half_open_probe_limit=int(
+                breaker_config.get("half_open_probe_limit", 1)
+            ),
+            persistence_path=breaker_path,
+            event_bus=self.events,
+        )
+
+        recovery_config = self.config.get("recovery", {}) or {}
+        recovery_path = recovery_config.get("persistence_path")
+        if recovery_path is None and state_dir is not None:
+            recovery_path = state_dir / "openhouse_recovery_attempts.json"
+        recovery_ledger = RecoveryLedger(
+            recovery_path,
+            max_attempts_per_failure=int(
+                recovery_config.get("max_attempts_per_failure", 3)
+            ),
+        )
+        self.recovery = recovery_engine or RecoveryEngine(
+            self.events,
+            ledger=recovery_ledger,
+        )
+
+    @staticmethod
+    def _runtime_state_dir(id_watch):
+        """Use the listing database directory for restart-safe control state."""
+
+        db_name = getattr(id_watch, "db_name", None)
+        if not db_name or db_name == ":memory:":
+            return None
+        return Path(db_name).expanduser().resolve().parent
+
+    @staticmethod
+    def _provider_for(searcher):
+        name = type(searcher).__name__.lower()
+        if "firecrawl" in name:
+            return "firecrawl"
+        if "zyte" in name:
+            return "zyte"
+        if "llm" in name or "smart" in name:
+            return "llm"
+        return None
+
+    @staticmethod
+    def _invoke_crawler(searcher, url, max_pages, force):
+        if force and hasattr(searcher, "crawl_force"):
+            return list(searcher.crawl_force(url, max_pages) or [])
+        return list(searcher.crawl(url, max_pages) or [])
 
     def _should_skip_for_interval(self, url: str) -> bool:
         """Return True if this URL was crawled too recently to revisit.
@@ -70,6 +143,12 @@ class Hunter:
         """Trigger a new crawl of the configured URLs"""
         urls = self.config.target_urls()
         self.events.emit_event(BotEvent.crawl_started(urls))
+        cycle_stats = {
+            "attempted": 0,
+            "failed": 0,
+            "recovered": 0,
+            "skipped": 0,
+        }
 
         # Reset Firecrawl credit counters at the start of each cycle
         for s in self.config.searchers():
@@ -90,71 +169,106 @@ class Hunter:
                 except Exception:
                     return []
 
+            crawler_name = searcher.get_name()
+            decision = self.circuit_breakers.allow_request(
+                url,
+                type(searcher).__name__,
+                self._provider_for(searcher),
+            )
+            if not decision.allowed:
+                cycle_stats["skipped"] += 1
+                return []
+
+            cycle_stats["attempted"] += 1
             self.events.emit(
                 BotEventName.CRAWL_URL_FETCHING,
                 detail=f"Fetching: {url}",
-                data={"url": url, "crawler": searcher.get_name(), "force": force},
+                data={"url": url, "crawler": crawler_name, "force": force},
             )
             try:
-                if force and hasattr(searcher, "crawl_force"):
-                    results = searcher.crawl_force(url, max_pages)
-                else:
-                    results = searcher.crawl(url, max_pages)
-                results = list(results or [])
+                results = self._invoke_crawler(
+                    searcher,
+                    url,
+                    max_pages,
+                    force,
+                )
+                self.circuit_breakers.record_success(decision)
                 self.events.emit(
                     BotEventName.CRAWL_URL_COMPLETED,
                     status=BotEventStatus.COMPLETED,
                     detail=f"Fetched: {url}",
                     data={
                         "url": url,
-                        "crawler": searcher.get_name(),
+                        "crawler": crawler_name,
                         "result_count": len(results),
                         "force": force,
                     },
                 )
                 return results
-            except CaptchaUnsolvableError:
-                self.events.emit(
-                    BotEventName.CRAWL_CAPTCHA_FAILED,
-                    status=BotEventStatus.FAILED,
-                    detail=f"Captcha unsolvable on {url}",
-                    data={"url": url},
-                    failure_class=FailureClass.CAPTCHA,
+            except Exception as error:
+                cycle_stats["failed"] += 1
+                classification = classify_failure(error)
+                self.circuit_breakers.record_failure(decision)
+                event_name = (
+                    BotEventName.CRAWL_CAPTCHA_FAILED
+                    if isinstance(error, CaptchaUnsolvableError)
+                    else BotEventName.CRAWL_URL_FAILED
                 )
-                logger.info("Error while scraping url %s: the captcha was unsolvable", url)
-                return []
-            except requests.exceptions.ReadTimeout:
                 self.events.emit(
-                    BotEventName.CRAWL_URL_FAILED,
+                    event_name,
                     status=BotEventStatus.FAILED,
-                    detail=f"Read timeout: {url}",
-                    data={"url": url, "crawler": searcher.get_name()},
-                    failure_class=FailureClass.TIMEOUT,
+                    detail=f"{classification.failure_class.value}: {url}",
+                    data={
+                        "url": url,
+                        "crawler": crawler_name,
+                        **classification.metadata,
+                    },
+                    failure_class=classification.failure_class,
                 )
-                logger.warning("Timed out while scraping url %s with %s",
-                               url, searcher.get_name())
-                return []
-            except requests.exceptions.RequestException:
+                logger.warning(
+                    "Crawler %s failed for %s (%s)",
+                    crawler_name,
+                    url,
+                    classification.metadata["error_type"],
+                )
+
+                context = RecoveryContext(
+                    source_url=url,
+                    crawler_name=crawler_name,
+                    classification=classification,
+                    subject=searcher,
+                    pause_source=lambda: self.circuit_breakers.force_open(
+                        decision
+                    ),
+                )
+                outcome = self.recovery.recover(
+                    context,
+                    lambda: self._invoke_crawler(
+                        searcher,
+                        url,
+                        max_pages,
+                        force,
+                    ),
+                )
+                if not outcome.recovered:
+                    return []
+
+                cycle_stats["recovered"] += 1
+                results = list(outcome.value or [])
+                self.circuit_breakers.record_success(decision)
                 self.events.emit(
-                    BotEventName.CRAWL_URL_FAILED,
-                    status=BotEventStatus.FAILED,
-                    detail=f"Request failed: {url}",
-                    data={"url": url, "traceback": traceback.format_exc()[-200:]},
-                    failure_class=FailureClass.NETWORK,
+                    BotEventName.CRAWL_URL_COMPLETED,
+                    status=BotEventStatus.COMPLETED,
+                    detail=f"Recovered and fetched: {url}",
+                    data={
+                        "url": url,
+                        "crawler": crawler_name,
+                        "result_count": len(results),
+                        "force": force,
+                        "recovered": True,
+                    },
                 )
-                logger.info("Error while scraping url %s:\n%s", url, traceback.format_exc())
-                return []
-            except Exception:
-                self.events.emit(
-                    BotEventName.CRAWL_URL_FAILED,
-                    status=BotEventStatus.FAILED,
-                    detail=f"Crawler error: {url}",
-                    data={"url": url, "traceback": traceback.format_exc()[-200:]},
-                    failure_class=FailureClass.NETWORK,
-                )
-                logger.warning("Unexpected error while scraping url %s:\n%s",
-                              url, traceback.format_exc())
-                return []
+                return results
 
         searchers = list(self.config.searchers())
         fallback_searchers = []
@@ -240,6 +354,20 @@ class Hunter:
                 url_results = try_fallbacks(paid_fallback_searchers, url)
                 all_results.extend(url_results)
 
+        successful_attempts = (
+            cycle_stats["attempted"]
+            - cycle_stats["failed"]
+            + cycle_stats["recovered"]
+        )
+        if cycle_stats["attempted"] and successful_attempts == 0:
+            raise CrawlCycleFailed(
+                f"All {cycle_stats['attempted']} crawl attempts failed"
+            )
+        if not cycle_stats["attempted"] and cycle_stats["skipped"]:
+            raise CrawlCycleBlocked(
+                f"All {cycle_stats['skipped']} crawl attempts were circuit-blocked"
+            )
+
         return all_results
 
     def _batch_scrape_unclaimed(self, urls):
@@ -287,26 +415,43 @@ class Hunter:
             try:
                 max_credits = searcher.reserve_credits(max_credits)
             except Exception as exc:
-                logger.warning("Hunter: Could not reserve Firecrawl credits: %s", exc)
+                logger.warning(
+                    "Hunter: Could not reserve Firecrawl credits (%s)",
+                    type(exc).__name__,
+                )
                 return {url: [] for url in urls}
             break
 
         if max_credits <= 0:
             return {url: [] for url in urls}
 
+        decision = self.circuit_breakers.allow_keys(
+            ("crawler:FirecrawlBatch", "provider:firecrawl"),
+        )
+        if not decision.allowed:
+            return {url: [] for url in urls}
+
         try:
             from openhouse.firecrawl_batch import batch_scrape_listings
             logger.info("Hunter: Batch scraping %d unclaimed URLs via Firecrawl", len(urls))
-            return batch_scrape_listings(
+            results = batch_scrape_listings(
                 api_key=api_key,
                 urls=urls,
                 max_credits=max_credits,
             )
+            self.circuit_breakers.record_success(decision)
+            return results
         except ImportError:
+            self.circuit_breakers.record_failure(decision)
             logger.warning("Hunter: firecrawl_batch module not available")
             return {url: [] for url in urls}
         except Exception as e:
-            logger.warning("Hunter: Batch scrape failed: %s", str(e)[:200])
+            classification = classify_failure(e)
+            self.circuit_breakers.record_failure(decision)
+            logger.warning(
+                "Hunter: Batch scrape failed (%s)",
+                classification.metadata["error_type"],
+            )
             return {url: [] for url in urls}
 
     def hunt_flats(self, max_pages: None|int = None):

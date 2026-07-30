@@ -113,7 +113,10 @@ class LlmUniversalCrawler(Crawler):
             )
             self.llm_ready = True
         except Exception as e:
-            logger.warning(f"Failed to initialize LLM client: {e}")
+            logger.warning(
+                "Failed to initialize LLM client (%s)",
+                type(e).__name__,
+            )
             self.llm_ready = False
         self.memory = LearningMemory.from_config(config)
 
@@ -161,8 +164,12 @@ class LlmUniversalCrawler(Crawler):
                 error=e,
                 failure_class="llm_crawler_crash",
             )
-            logger.warning(f"LLM Crawler failed on {url}: {e}")
-            return []
+            logger.warning(
+                "LLM Crawler failed on %s (%s)",
+                url,
+                type(e).__name__,
+            )
+            raise
 
     def crawl_force(self, url, max_pages=None):
         """Run the fallback even when a native crawler claimed the URL."""
@@ -176,13 +183,14 @@ class LlmUniversalCrawler(Crawler):
         from openhouse.chrome_wrapper import get_chrome_driver
         _driver = None
         raw_data = None
-        fetch_error = None
         try:
             _driver = get_chrome_driver(driver_arguments=None)
             raw_data = self.get_soup_from_url(search_url, driver=_driver)
         except Exception as e:
-            fetch_error = e
-            logger.warning(f"LLM Crawler headless engine failed: {e}")
+            logger.warning(
+                "LLM Crawler headless engine failed (%s)",
+                type(e).__name__,
+            )
         finally:
             if _driver:
                 _driver.quit()
@@ -192,15 +200,12 @@ class LlmUniversalCrawler(Crawler):
                 logger.info("LLM Crawler falling back to plain HTTP fetch for: %s", search_url)
                 raw_data = self.get_soup_from_url(search_url)
             except Exception as e:
-                self.memory.record_failure(
-                    site_key,
-                    url=search_url,
-                    crawler=self.get_name(),
-                    error=f"browser={fetch_error}; http={e}",
-                    failure_class="fetch_error",
+                logger.warning(
+                    "LLM Crawler could not fetch %s (%s)",
+                    search_url,
+                    type(e).__name__,
                 )
-                logger.warning("LLM Crawler could not fetch %s: %s", search_url, e)
-                return []
+                raise
 
         heuristic_entries = self._extract_heuristic_entries(raw_data, base_url=search_url)
         entries = heuristic_entries
@@ -653,6 +658,7 @@ Website text:
 
         # Multi-pass extraction for long pages
         all_entries = []
+        last_error = None
         chunks = []
         if len(text) > MAX_CHUNK_SIZE:
             # Split into chunks at paragraph boundaries
@@ -697,12 +703,18 @@ Website text:
                 elif i == 0:
                     logger.info("LLM Crawler: configured model returned no listings; fallback models are disabled")
 
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as error:
+                last_error = error
                 logger.warning(
                     "LLM Crawler: Failed to decode JSON from chunk %d", i + 1
                 )
             except Exception as e:
-                logger.warning(f"LLM extraction failed on chunk {i+1}: {e}")
+                last_error = e
+                logger.warning(
+                    "LLM extraction failed on chunk %d (%s)",
+                    i + 1,
+                    type(e).__name__,
+                )
 
             # If first pass found enough, skip remaining chunks for efficiency
             if i == 0 and len(all_entries) >= MIN_LISTINGS_FIRST_PASS and len(chunks) > 2:
@@ -712,6 +724,9 @@ Website text:
                     len(all_entries), len(chunks) - 1
                 )
                 break
+
+        if not all_entries and last_error is not None:
+            raise last_error
 
         valid_entries = self._normalize_entries(all_entries, base_url=base_url)
 

@@ -18,6 +18,7 @@ circuit breakers, bounded recovery, and structured process-local events.
 - Central failure classification consumed by the crawler recovery path.
 - Circuit breakers scoped by source URL, domain, crawler, and managed provider.
 - Source-count reporting and documentation/license consistency tests.
+- Central log/event redaction and in-memory generated runtime configuration.
 
 ## Partial
 
@@ -78,7 +79,7 @@ live services.
 | Typed events | `openhouse/bot_events.py` | runner and hunter | history, counters, subscribers | event/recovery tests | Implemented |
 | Durable state machine | none | none | none | none | Planned |
 | Event sourcing | none | none | none | none | Unsupported |
-| Failure classification | `openhouse/failure_classification.py` | every caught crawl failure | recovery recipe selection | classification tests | Implemented |
+| Failure classification | `openhouse/failure_classification.py` | propagated crawl and provider failures | recovery recipe selection | classification tests | Implemented |
 | Scoped circuit breaker | `openhouse/circuit_breaker.py` | `Hunter.crawl_for_exposes` | requests skipped during cooldown | breaker/integration tests | Implemented |
 | Recovery recipes | `openhouse/recovery.py` | failed crawl attempt | verified retry or escalation | recovery tests | Partial |
 | Persistent deduplication | `openhouse/idmaintainer.py` | filter pipeline | duplicate notification suppressed | ID/concurrency tests | Implemented |

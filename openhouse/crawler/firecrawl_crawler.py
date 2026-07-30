@@ -14,7 +14,6 @@ Falls back gracefully when:
 import hashlib
 import os
 import re
-import traceback
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -195,12 +194,12 @@ class FirecrawlCrawler:
             return []
         try:
             return self.get_results(url, max_pages)
-        except ImportError:
-            logger.error("FirecrawlCrawler: firecrawl-py not installed")
-            return []
         except Exception as e:
-            logger.warning("FirecrawlCrawler: Error on %s: %s\n%s",
-                           url, str(e)[:200], traceback.format_exc())
+            logger.warning(
+                "FirecrawlCrawler: Error on %s (%s)",
+                url,
+                type(e).__name__,
+            )
             self.memory.record_failure(
                 self._site_key(url),
                 url=url,
@@ -208,7 +207,7 @@ class FirecrawlCrawler:
                 error=e,
                 failure_class="firecrawl_error",
             )
-            return []
+            raise
 
     def crawl_force(self, url: str, max_pages=None) -> list:
         """Run even when a native crawler claimed the URL."""
@@ -219,8 +218,12 @@ class FirecrawlCrawler:
         try:
             return self.get_results(url, max_pages)
         except Exception as e:
-            logger.warning("FirecrawlCrawler: Force crawl failed on %s: %s", url, str(e)[:200])
-            return []
+            logger.warning(
+                "FirecrawlCrawler: Force crawl failed on %s (%s)",
+                url,
+                type(e).__name__,
+            )
+            raise
 
     # -- Core extraction ----------------------------------------------------
 
@@ -254,7 +257,11 @@ class FirecrawlCrawler:
             result = self.client.scrape(**scrape_kwargs)
             self._credits_used_this_cycle += 1
         except Exception as e:
-            logger.warning("FirecrawlCrawler: API call failed for %s: %s", url, str(e)[:200])
+            logger.warning(
+                "FirecrawlCrawler: API call failed for %s (%s)",
+                url,
+                type(e).__name__,
+            )
             if _is_payment_required_error(e):
                 os.environ[FIRECRAWL_DISABLED_ENV] = "true"
                 logger.warning(
@@ -264,7 +271,7 @@ class FirecrawlCrawler:
                 site_key, url=url, crawler=self.get_name(),
                 error=e, failure_class="api_error",
             )
-            return []
+            raise
 
         # Parse structured JSON response
         listings = self._extract_from_json(result, url)

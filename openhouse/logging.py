@@ -3,6 +3,8 @@ import logging
 import os
 from pprint import pformat
 
+from openhouse.redaction import redact_text
+
 
 class LoggerHandler(logging.StreamHandler):
     """Formats logs and alters WebDriverManager's logs properties"""
@@ -31,6 +33,11 @@ class LoggerHandler(logging.StreamHandler):
             # Always display loglevel as DEBUG
             record.levelname = "DEBUG"
         super().emit(record)
+
+    def format(self, record):
+        """Redact the complete rendered record, including exception text."""
+
+        return redact_text(super().format(record))
 
 
 def setup_wdm_logger(wdm_new_logger_handler):

@@ -24,8 +24,11 @@ class Vonovia(Crawler):
             soup = self.get_soup_from_url(search_url, driver=driver)
             return self.extract_data(soup)
         except Exception as e:
-            logger.warning("Vonovia: Headless crawl failed: %s", e)
-            return []
+            logger.warning(
+                "Vonovia: Headless crawl failed (%s)",
+                type(e).__name__,
+            )
+            raise
         finally:
             if driver:
                 driver.quit()

@@ -21,8 +21,15 @@ from selenium.webdriver.support.wait import WebDriverWait
 
 from openhouse import proxies
 from openhouse.captcha.captcha_solver import CaptchaUnsolvableError
+from openhouse.challenges import (
+    ChallengeDisposition,
+    ChallengeOutcome,
+    ChallengeType,
+    UnsupportedChallengeError,
+    detect_challenge,
+)
 from openhouse.logging import logger
-from openhouse.exceptions import ProxyException
+from openhouse.exceptions import ProxyException, SourceCooldownError
 from openhouse.zyte_client import ZyteClient
 
 
@@ -178,14 +185,31 @@ class Crawler(ABC):
                 sleep(1)
                 driver.execute_script("window.scrollTo(0, 0);")
             except Exception as exc:  # Best-effort lazy-load trigger.
-                logger.debug("Unable to trigger page scroll on %s: %s", url, exc)
-            if re.search("initGeetest", driver.page_source):
-                self.resolve_geetest(driver)
-            elif re.search("awswaf-captcha", driver.page_source):
-                self.resolve_awsawf(driver)
-            elif re.search("g-recaptcha", driver.page_source):
-                self.resolve_recaptcha(
-                    driver, checkbox, afterlogin_string or "")
+                logger.debug(
+                    "Unable to trigger page scroll on %s (%s)",
+                    url,
+                    type(exc).__name__,
+                )
+            challenge = detect_challenge(driver.page_source)
+            if challenge is not None:
+                try:
+                    if challenge.challenge_type is ChallengeType.GEETEST:
+                        self.resolve_geetest(driver)
+                    elif challenge.challenge_type is ChallengeType.AWS_WAF:
+                        self.resolve_awsawf(driver)
+                    elif challenge.challenge_type is ChallengeType.RECAPTCHA:
+                        self.resolve_recaptcha(
+                            driver,
+                            checkbox,
+                            afterlogin_string or "",
+                        )
+                    elif (
+                        challenge.disposition
+                        is ChallengeDisposition.MANUAL_REVIEW
+                    ):
+                        raise UnsupportedChallengeError(challenge)
+                except NotImplementedError as error:
+                    raise UnsupportedChallengeError(challenge) from error
             return BeautifulSoup(driver.page_source, 'lxml')
 
         # Skip seeds that have repeatedly failed recently (dead domains, moved
@@ -193,7 +217,7 @@ class Crawler(ABC):
         # empty document so parsers simply yield no listings.
         if self._is_url_dead(url):
             logger.debug("Skipping known-dead URL %s (in cooldown)", url)
-            return BeautifulSoup("", 'lxml')
+            raise SourceCooldownError
 
         try:
             resp = requests.get(url, headers=self.HEADERS, timeout=30)
@@ -206,15 +230,11 @@ class Crawler(ABC):
 
         if resp.status_code not in (200, 405):
             self._record_url_failure(url)
-            user_agent = self.HEADERS.get('User-Agent', 'Unknown')
-            snippet = resp.text[:500].replace("\n", " ").replace("\r", " ").strip()
             logger.warning(
-                "Got HTTP %i for %s (%d bytes). Body preview: %s | User-Agent: %s",
+                "Got HTTP %i for %s (%d bytes)",
                 resp.status_code,
                 url,
                 len(resp.content or b""),
-                snippet,
-                user_agent,
             )
         else:
             self._clear_url_failure(url)
@@ -226,6 +246,9 @@ class Crawler(ABC):
             )
             return zyte_client.fetch_soup(url)
 
+        if resp.status_code not in (200, 405):
+            resp.raise_for_status()
+
         return BeautifulSoup(resp.content, 'lxml')
 
     def get_soup_with_proxy(self, url) -> BeautifulSoup:
@@ -234,47 +257,48 @@ class Crawler(ABC):
         resp = None
         attempts = 0
         max_attempts = 50
+        pool = proxies.ProxyPool(
+            proxies.FreeProxyProvider(enabled=True),
+            failure_threshold=1,
+        )
 
-        # We will keep trying to fetch new proxies until one works
+        # Proxy use is explicit in configuration. Community endpoints are still
+        # treated as experimental and removed after a transport-level failure.
         while not resolved and attempts < max_attempts:
-            proxies_list = proxies.get_proxies()
-            if not proxies_list:
+            proxy = pool.next_proxy()
+            if proxy is None:
                 break
-            for proxy in proxies_list:
-                attempts += 1
-                try:
-                    # Very low proxy read timeout, or it will get stuck on slow proxies
-                    resp = requests.get(
-                        url,
-                        headers=self.HEADERS,
-                        proxies={"http": proxy, "https": proxy},
-                        timeout=(20, 0.1)
-                    )
-
-                    if resp.status_code != 200:
-                        snippet = resp.text[:500].replace("\n", " ").replace("\r", " ").strip()
-                        logger.warning(
-                            "Proxy returned HTTP %i for %s (%d bytes). Body preview: %s",
-                            resp.status_code,
-                            url,
-                            len(resp.content or b""),
-                            snippet,
-                        )
-                    else:
-                        resolved = True
-                        break
-
-                except requests.exceptions.ConnectionError:
-                    logger.error(
-                        "Connection failed for proxy %s. Trying new proxy...", proxy)
-                except requests.exceptions.Timeout:
-                    logger.error(
-                        "Connection timed out for proxy %s. Trying new proxy...", proxy
-                    )
-                except requests.exceptions.RequestException:
-                    logger.error("Some error occurred. Trying new proxy...")
-                if attempts >= max_attempts:
-                    break
+            attempts += 1
+            try:
+                resp = requests.get(
+                    url,
+                    headers=self.HEADERS,
+                    proxies={"http": proxy, "https": proxy},
+                    timeout=(20, 5),
+                )
+                pool.record_success(proxy)
+                if resp.status_code != 200:
+                    # The proxy reached the target; this is a target response, not
+                    # evidence that the proxy itself is unhealthy.
+                    resp.raise_for_status()
+                resolved = True
+            except requests.exceptions.HTTPError:
+                raise
+            except (
+                requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout,
+            ):
+                pool.record_failure(proxy)
+                logger.warning(
+                    "Proxy transport failed for %s; removing it from rotation",
+                    proxies.redact_proxy(proxy),
+                )
+            except requests.exceptions.RequestException:
+                pool.record_failure(proxy)
+                logger.warning(
+                    "Proxy request failed for %s; removing it from rotation",
+                    proxies.redact_proxy(proxy),
+                )
 
         if not resolved or not resp:
             raise ProxyException(
@@ -327,8 +351,8 @@ class Crawler(ABC):
                 return self.get_results(url, max_pages)
             except requests.exceptions.ConnectionError:
                 logger.warning(
-                    "Connection to %s failed. Retrying.", url.split('/')[2])
-                return []
+                    "Connection to %s failed.", url.split('/')[2])
+                raise
         return []
 
     def get_name(self):
@@ -368,6 +392,15 @@ class Crawler(ABC):
         except CaptchaUnsolvableError:
             driver.refresh()
             raise
+        except NotImplementedError as error:
+            driver.refresh()
+            raise UnsupportedChallengeError(
+                detect_challenge(driver.page_source)
+                or ChallengeOutcome(
+                    ChallengeType.GEETEST,
+                    ChallengeDisposition.PAUSE_SOURCE,
+                )
+            ) from error
 
     # pylint: disable=too-many-locals
     @backoff.on_exception(wait_gen=backoff.constant,
@@ -410,13 +443,13 @@ class Crawler(ABC):
         challenge = None
         challenge_matches = re.findall(r'src="([^"]*challenge\.js)"', driver.page_source)
         for match in challenge_matches:
-            logger.debug('Challenge SRC Value: %s', match)
+            logger.debug("AWS WAF challenge script detected")
             challenge = match
 
         jsapi = None
         jsapi_matches = re.findall(r'src="([^"]*jsapi\.js)"', driver.page_source)
         for match in jsapi_matches:
-            logger.debug('JsApi SRC Value: %s', match)
+            logger.debug("AWS WAF JS API script detected")
             jsapi = match
 
         if challenge is None or jsapi is None:
@@ -441,6 +474,15 @@ class Crawler(ABC):
         except CaptchaUnsolvableError:
             driver.refresh()
             raise
+        except NotImplementedError as error:
+            driver.refresh()
+            raise UnsupportedChallengeError(
+                detect_challenge(driver.page_source)
+                or ChallengeOutcome(
+                    ChallengeType.AWS_WAF,
+                    ChallengeDisposition.PAUSE_SOURCE,
+                )
+            ) from error
 
     @backoff.on_exception(wait_gen=backoff.constant,
                           exception=CaptchaUnsolvableError,
@@ -472,6 +514,15 @@ class Crawler(ABC):
             except CaptchaUnsolvableError:
                 driver.refresh()
                 raise
+            except NotImplementedError as error:
+                driver.refresh()
+                raise UnsupportedChallengeError(
+                    detect_challenge(driver.page_source)
+                    or ChallengeOutcome(
+                        ChallengeType.RECAPTCHA,
+                        ChallengeDisposition.PAUSE_SOURCE,
+                    )
+                ) from error
         else:
             if checkbox:
                 self._clickcaptcha(driver, checkbox)

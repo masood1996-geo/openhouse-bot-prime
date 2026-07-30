@@ -33,10 +33,16 @@ bot_log.txt
 processed_ids.db
 *.db
 .openhouse_learning_memory.json
+openhouse_circuit_breakers.json
+openhouse_recovery_attempts.json
 chat_ids.txt
 ka_html.html
 user_prefs.json
 user_prefs/
+.browser_sessions/
+*.har
+*.sqlite-wal
+*.sqlite-shm
 
 # Virtual Environments
 venv/
@@ -49,3 +55,6 @@ venv.bak/
 .idea/
 .vscode/
 .pytest_cache/
+.coverage
+coverage.xml
+htmlcov/

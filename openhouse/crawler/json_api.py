@@ -39,7 +39,11 @@ def _safe_get_json(url: str, headers: dict, timeout: int = 25) -> Optional[dict]
     try:
         resp = requests.get(url, headers=headers, timeout=timeout)
     except requests.RequestException as exc:
-        logger.debug("JSON API fetch failed for %s: %s", url, exc)
+        logger.debug(
+            "JSON API fetch failed for %s (%s)",
+            url,
+            type(exc).__name__,
+        )
         return None
     if resp.status_code != 200:
         return None
@@ -95,7 +99,11 @@ class _JsonPortalCrawler(Crawler):
         try:
             entries = self._fetch_json_api(search_url)
         except Exception as exc:
-            logger.debug("%s: JSON API path failed: %s", self.NAME, exc)
+            logger.debug(
+                "%s: JSON API path failed (%s)",
+                self.NAME,
+                type(exc).__name__,
+            )
             entries = []
         if entries:
             for entry in entries:
@@ -106,8 +114,13 @@ class _JsonPortalCrawler(Crawler):
         try:
             soup = self.get_page(search_url)
         except Exception as exc:
-            logger.warning("%s: page fetch failed for %s: %s", self.NAME, search_url, exc)
-            return []
+            logger.warning(
+                "%s: page fetch failed for %s (%s)",
+                self.NAME,
+                search_url,
+                type(exc).__name__,
+            )
+            raise
         entries = extract_jsonld_listings(soup, base_url=search_url)
         if not entries:
             entries = extract_next_data_listings(soup, base_url=search_url)

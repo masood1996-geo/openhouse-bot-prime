@@ -64,7 +64,7 @@ def batch_scrape_listings(
         from firecrawl import Firecrawl
     except ImportError:
         logger.error("firecrawl-py not installed. Run: pip install firecrawl-py")
-        return {url: [] for url in urls}
+        raise
 
     app = Firecrawl(api_key=api_key)
 
@@ -81,11 +81,14 @@ def batch_scrape_listings(
             wait_timeout=timeout,
         )
     except Exception as e:
-        logger.error("Firecrawl batch_scrape failed: %s", str(e)[:300])
+        logger.error(
+            "Firecrawl batch_scrape failed (%s)",
+            type(e).__name__,
+        )
         if PAYMENT_REQUIRED_PATTERN.search(str(e)):
             os.environ[FIRECRAWL_DISABLED_ENV] = "true"
             logger.warning("Firecrawl batch: disabling Firecrawl for this process because the API has no usable credits")
-        return {url: [] for url in urls}
+        raise
 
     # Process results
     results: Dict[str, List[dict]] = {url: [] for url in urls}

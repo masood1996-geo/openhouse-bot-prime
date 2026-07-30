@@ -34,6 +34,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
+from openhouse.redaction import redact_text, redact_value
+
 logger = logging.getLogger(__name__)
 
 
@@ -100,6 +102,13 @@ class BotEventName(Enum):
     RECOVERY_ATTEMPTED = "recovery.attempted"
     RECOVERY_SUCCEEDED = "recovery.succeeded"
     RECOVERY_ESCALATED = "recovery.escalated"
+
+    # Circuit breaker lifecycle
+    CIRCUIT_OPENED = "circuit.opened"
+    CIRCUIT_HALF_OPEN = "circuit.half_open"
+    CIRCUIT_CLOSED = "circuit.closed"
+    CIRCUIT_SKIPPED = "circuit.skipped"
+    CIRCUIT_RESET = "circuit.reset"
 
     # ── Loop / Schedule ──
     LOOP_CYCLE_START = "loop.cycle.start"
@@ -200,9 +209,9 @@ class BotEvent:
         if self.failure_class is not None:
             result["failure_class"] = self.failure_class.value
         if self.detail is not None:
-            result["detail"] = self.detail
+            result["detail"] = redact_text(self.detail)
         if self.data is not None:
-            result["data"] = self.data
+            result["data"] = redact_value(self.data)
         return result
 
     def to_json(self) -> str:
@@ -388,8 +397,8 @@ class EventBus:
         event = BotEvent(
             event=event_name,
             status=status,
-            detail=detail,
-            data=data,
+            detail=redact_text(detail) if detail is not None else None,
+            data=redact_value(data),
             failure_class=failure_class,
         )
 
@@ -434,6 +443,10 @@ class EventBus:
         Returns:
             The emitted BotEvent.
         """
+        event.detail = (
+            redact_text(event.detail) if event.detail is not None else None
+        )
+        event.data = redact_value(event.data)
         self._history.append(event)
         if len(self._history) > self._max_history:
             self._history = self._history[-self._max_history:]

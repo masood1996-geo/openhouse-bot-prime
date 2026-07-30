@@ -39,6 +39,19 @@ class ConfigException(ValueException):
     Exception indicating a problem with the configuration
     """
 
+
+class CrawlCycleFailed(Exception):
+    """Raised when every attempted crawl operation in a cycle failed."""
+
+
+class CrawlCycleBlocked(Exception):
+    """Raised when circuit breakers blocked every crawl operation in a cycle."""
+
+
+class SourceCooldownError(Exception):
+    """Raised when a lower-level transport cache is still cooling down."""
+
+
 class DriverLoadException(Exception):
     """
     Exception indicating a probable programming error. We expected to load a
