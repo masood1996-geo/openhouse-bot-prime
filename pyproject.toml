@@ -7,7 +7,7 @@ name = "openhouse-bot"
 version = "1.2.0"
 description = "Berlin-focused property-listing workflow with typed operations, filtering, deduplication, and notifications"
 authors = [{ name = "OpenHouse Contributors" }]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "AGPL-3.0-only"
 dependencies = [
     "python-dotenv>=1.0.0",
@@ -30,9 +30,25 @@ dependencies = [
     "undetected-chromedriver>=3.5.5",
     "questionary>=2.0.0",
     "ddgs>=9.8.0",
-    "setuptools>=68.0.0",
+    "cryptography>=48.0.1",
+    "msgpack>=1.2.1",
+    "pyasn1>=0.6.4",
+    "setuptools>=83.0.0",
     "firebase-admin>=6.0.0",
     "firecrawl-py>=4.13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.2",
+    "coverage[toml]>=7.0",
+    "mock-firestore>=0.11",
+    "pip-audit>=2.9",
+    "pyright>=1.1",
+    "pytest>=8,<10",
+    "pytest-asyncio>=0.23",
+    "requests-mock>=1.12",
+    "ruff>=0.12",
 ]
 
 [project.scripts]
@@ -42,3 +58,15 @@ openhouse-bot = "openhouse.cli:main"
 Homepage = "https://github.com/masood1996-geo/openhouse-bot-prime"
 Repository = "https://github.com/masood1996-geo/openhouse-bot-prime"
 Issues = "https://github.com/masood1996-geo/openhouse-bot-prime/issues"
+
+[tool.pytest.ini_options]
+markers = [
+    "live: requires a live third-party website and is excluded from CI",
+]
+
+[tool.setuptools.packages.find]
+include = ["openhouse*"]
+exclude = ["test*"]
+
+[tool.setuptools.package-data]
+"openhouse.web" = ["static/*", "templates/*"]

@@ -115,7 +115,7 @@ class ConfigWizardTest(unittest.TestCase):
         self.assertIsNone(config_wizard.configure_captcha(urls, self.config))
 
     def test_urls_validator_raises_exception_for_invalid_url(self):
-        doc = Document("https://www.url.com")
+        doc = Document("not-a-url")
         validator = UrlsValidator([], self.config)
         with pytest.raises(ValidationError):
             validator.validate(doc)

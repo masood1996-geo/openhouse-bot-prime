@@ -13,7 +13,7 @@ class TimeUtilsTest(unittest.TestCase):
         self.assertEqual(get_time_span_in_secs(time.fromisoformat("12:42:23"), time.fromisoformat("11:42:23")), 82800)
         self.assertEqual(get_time_span_in_secs(time.fromisoformat("22:42:23"), time.fromisoformat("08:42:23")), 36000)
 
-    @patch("OpenHouse.time_utils.datetime", side_effect=lambda *args, **kw: dt(*args, **kw))
+    @patch("openhouse.time_utils.datetime", side_effect=lambda *args, **kw: dt(*args, **kw))
     def test_is_current_time_between(self, mock_datetime):
         mock_datetime.now.side_effect = [
             dt.fromisoformat("2023-01-01 07:42"),
@@ -29,8 +29,8 @@ class TimeUtilsTest(unittest.TestCase):
         self.assertFalse(is_current_time_between(time.fromisoformat("10:20"), time.fromisoformat("11:20")))
         self.assertFalse(is_current_time_between(time.fromisoformat("11:20"), time.fromisoformat("11:20")))
 
-    @patch("OpenHouse.time_utils.sleep")
-    @patch("OpenHouse.time_utils.datetime", side_effect=lambda *args, **kw: dt(*args, **kw))
+    @patch("openhouse.time_utils.sleep")
+    @patch("openhouse.time_utils.datetime", side_effect=lambda *args, **kw: dt(*args, **kw))
     def test_wait_during_period(self, mock_datetime, mock_sleep):
         mock_datetime.now.return_value = dt.fromisoformat("2023-01-01 10:01")
 

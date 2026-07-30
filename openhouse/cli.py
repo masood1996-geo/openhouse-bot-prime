@@ -1,5 +1,6 @@
 import os
 import sys
+import argparse
 import subprocess
 import time
 import webbrowser
@@ -481,7 +482,23 @@ def _update_env_file(config):
             f.write(f"{key}={val}\n")
 
 # ── Entry point ───────────────────────────────────────────────────────────────
+def _parse_cli_args():
+    parser = argparse.ArgumentParser(
+        prog="openhouse-bot",
+        description=(
+            "Configure and run the OpenHouse property-listing workflow."
+        ),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version="%(prog)s 1.2.0",
+    )
+    return parser.parse_args()
+
+
 def main():
+    _parse_cli_args()
     if not os.path.exists(CONFIG_FILE):
         config = setup_wizard()
     else:

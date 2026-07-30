@@ -1,7 +1,21 @@
 {
-  "exclude": [
-    "**/node_modules",
-    "**/__pycache__",
-    "src"
-  ]
+  "include": [
+    "openhouse/abstract_crawler.py",
+    "openhouse/bot_events.py",
+    "openhouse/challenges.py",
+    "openhouse/circuit_breaker.py",
+    "openhouse/crawler_runner.py",
+    "openhouse/failure_classification.py",
+    "openhouse/filter.py",
+    "openhouse/heartbeat.py",
+    "openhouse/hunter.py",
+    "openhouse/idmaintainer.py",
+    "openhouse/proxies.py",
+    "openhouse/recovery.py",
+    "openhouse/redaction.py",
+    "openhouse/source_report.py"
+  ],
+  "pythonVersion": "3.10",
+  "typeCheckingMode": "basic",
+  "reportMissingTypeStubs": "none"
 }

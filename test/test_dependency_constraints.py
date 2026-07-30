@@ -7,4 +7,5 @@ def test_firecrawl_dependency_matches_imported_client_api():
     setup = (root / "setup.py").read_text(encoding="utf-8")
 
     assert '"firecrawl-py>=4.13.0"' in pyproject
-    assert '"firecrawl-py>=4.13.0"' in setup
+    assert "project metadata lives in pyproject.toml" in setup
+    assert "install_requires" not in setup

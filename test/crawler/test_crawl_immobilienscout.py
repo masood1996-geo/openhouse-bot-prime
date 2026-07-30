@@ -101,7 +101,10 @@ test_config = StringConfig(string=DUMMY_CONFIG)
 def crawler():
     return Immobilienscout(test_config)
 
-@pytest.mark.parametrize("test_url, test_api_url", zip(TEST_URLS, TEST_API_URLS))
+@pytest.mark.parametrize(
+    "test_url, test_api_url",
+    list(zip(TEST_URLS, TEST_API_URLS)),
+)
 def test_url_conversion(crawler, test_url, test_api_url):
     query = crawler.get_immoscout_query(test_url)
     api_url = crawler.compose_api_url(query)

@@ -3,6 +3,7 @@ import unittest
 from typing import Dict
 from functools import reduce
 from bs4 import BeautifulSoup
+import pytest
 from openhouse.crawler.wggesucht import WgGesucht
 from test.utils.config import StringConfig
 
@@ -16,6 +17,7 @@ class WgGesuchtCrawlerTest(unittest.TestCase):
     def setUp(self):
         self.crawler = WgGesucht(StringConfig(string=self.DUMMY_CONFIG))
 
+    @pytest.mark.live
     def test(self):
         soup = self.crawler.get_page(self.TEST_URL)
         self.assertIsNotNone(soup, "Should get a soup from the URL")

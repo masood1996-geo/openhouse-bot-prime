@@ -1,5 +1,6 @@
 ﻿import unittest
 import re
+import pytest
 from typing import Optional, Dict, List
 from openhouse.crawler.immowelt import Immowelt
 from openhouse.hunter import Hunter 
@@ -109,6 +110,7 @@ excluded_titles:
   - "zwischenmiete"
 """
 
+    @pytest.mark.live
     def test_hunt_flats(self):
         config = StringConfig(string=self.DUMMY_CONFIG)
         config.set_searchers([Immowelt(config)])

@@ -1,5 +1,6 @@
 import pytest
 import tempfile
+from pathlib import Path
 import yaml
 import json
 import time
@@ -42,15 +43,21 @@ def hunt_client(monkeypatch):
     monkeypatch.setattr(views_module, "TELEGRAM_LOGIN_MAX_AGE", 300)
 
     app.config['TESTING'] = True
-    with tempfile.NamedTemporaryFile(mode='w+') as temp_db:
+    with tempfile.TemporaryDirectory() as temp_dir:
         config = StringConfig(string=DUMMY_CONFIG)
         config.set_searchers([DummyCrawler()])
-        app.config['HUNTER'] = WebHunter(config, IdMaintainer(temp_db.name))
+        app.config['HUNTER'] = WebHunter(
+            config,
+            IdMaintainer(str(Path(temp_dir) / "openhouse-test.db")),
+        )
         app.config['BOT_TOKEN'] = "1234xxx.12345"
         app.secret_key = b'test_session_key'
 
-        with app.test_client() as hunt_client:
-            yield hunt_client
+        try:
+            with app.test_client() as hunt_client:
+                yield hunt_client
+        finally:
+            app.config['HUNTER'].id_watch.close()
 
 
 def _current_auth_date():

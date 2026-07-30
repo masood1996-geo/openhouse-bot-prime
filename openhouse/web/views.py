@@ -4,10 +4,10 @@ import hmac
 import hashlib
 import os
 import time as _time
+from http import HTTPStatus
 from urllib import parse
 
 from flask import render_template, jsonify, request, session, redirect
-from flask_api import status  # type: ignore
 
 from openhouse.web import app, log
 from openhouse.web.util import sanitize_float
@@ -168,13 +168,13 @@ def hunt():
     if not _validate_hunt_trigger_secret():
         return jsonify(status="Unauthorized",
                        message="Invalid or missing trigger secret"), \
-               status.HTTP_403_FORBIDDEN
+               HTTPStatus.FORBIDDEN
     hunter = app.config["HUNTER"]
     hunter.hunt_flats()
     return jsonify(status="Success",
                    completedAt=str(hunter.get_last_run_time()),
                    body=render_template("exposes.html", exposes=hunter.get_recent_exposes())), \
-           status.HTTP_201_CREATED
+           HTTPStatus.CREATED
 
 @app.route('/logout')
 def logout():
@@ -199,11 +199,11 @@ def login_with_telegram():
 def toggle_notifications():
     """Toggle notifications for the logged-in user"""
     if 'user' not in session:
-        return jsonify(status="Not found", message="Not logged in"), status.HTTP_404_NOT_FOUND
+        return jsonify(status="Not found", message="Not logged in"), HTTPStatus.NOT_FOUND
     notifications_enabled = app.config["HUNTER"].toggle_notification_status(session['user']['id'])
     log.info("Notifications enabled for user toggled to: %s", str(notifications_enabled))
     return jsonify(status="Updated",
-                   notifications_enabled=notifications_enabled), status.HTTP_201_CREATED
+                   notifications_enabled=notifications_enabled), HTTPStatus.CREATED
 
 @app.route('/filter', methods=['POST'])
 def update_filter():

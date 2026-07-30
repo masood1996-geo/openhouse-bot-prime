@@ -9,7 +9,7 @@ from enum import Enum
 from functools import reduce
 
 from ruamel.yaml import YAML
-from prompt_toolkit.shortcuts import message_dialog, radiolist_dialog, clear, button_dialog
+from prompt_toolkit.shortcuts import message_dialog, radiolist_dialog, clear as clear_screen, button_dialog
 from prompt_toolkit import prompt
 from prompt_toolkit.document import Document
 from prompt_toolkit.validation import Validator, ValidationError
@@ -25,6 +25,13 @@ class ConfigurationAborted(Exception):
 
 class ConfigurationError(Exception):
     """Exception to indicate that the configuration failed (programming error)"""
+
+
+def clear():
+    """Clear an interactive terminal without failing in CI or redirected shells."""
+    if sys.stdout.isatty():
+        clear_screen()
+
 
 class Notifier(Enum):
     """Class for the different types of notifier"""
