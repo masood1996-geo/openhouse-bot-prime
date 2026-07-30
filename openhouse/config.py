@@ -33,6 +33,7 @@ from openhouse.crawler.vonovia import Vonovia
 from openhouse.crawler.deutsche_wohnen import DeutscheWohnen
 from openhouse.crawler.cooperative import CooperativeCrawler
 from openhouse.crawler.generic import GenericListingCrawler
+from openhouse.crawler.ai_scraper_prime import AIScraperPrimeCrawler
 from openhouse.crawler.json_api import (
     Immobilo,
     Immosuchmaschine,
@@ -107,6 +108,21 @@ class Env:
     OPENHOUSE_FIRECRAWL_ENABLED = _read_env("OPENHOUSE_FIRECRAWL_ENABLED")
     OPENHOUSE_FIRECRAWL_MAX_CREDITS = _read_env("OPENHOUSE_FIRECRAWL_MAX_CREDITS")
     OPENHOUSE_LLM_FALLBACK_ENABLED = _read_env("OPENHOUSE_LLM_FALLBACK_ENABLED")
+    OPENHOUSE_AI_SCRAPER_ENABLED = _read_env("OPENHOUSE_AI_SCRAPER_ENABLED")
+    OPENHOUSE_AI_SCRAPER_PROVIDER = _read_env(
+        "OPENHOUSE_AI_SCRAPER_PROVIDER"
+    )
+    OPENHOUSE_AI_SCRAPER_API_KEY = _read_env("OPENHOUSE_AI_SCRAPER_API_KEY")
+    OPENHOUSE_AI_SCRAPER_MODEL = _read_env("OPENHOUSE_AI_SCRAPER_MODEL")
+    OPENHOUSE_AI_SCRAPER_FALLBACK_MODEL = _read_env(
+        "OPENHOUSE_AI_SCRAPER_FALLBACK_MODEL"
+    )
+    OPENHOUSE_AI_SCRAPER_LEARNING = _read_env(
+        "OPENHOUSE_AI_SCRAPER_LEARNING"
+    )
+    OPENHOUSE_AI_SCRAPER_MEMORY_PATH = _read_env(
+        "OPENHOUSE_AI_SCRAPER_MEMORY_PATH"
+    )
 
     # Website setup
     OPENHOUSE_WEBSITE_SESSION_KEY = _read_env(
@@ -220,6 +236,8 @@ Preis: {price}
             # Must stay last so it defers to every specific crawler above.
             GenericListingCrawler(self),
         ]
+        if self.ai_scraper_enabled():
+            searchers.append(AIScraperPrimeCrawler(self))
         if self.firecrawl_enabled() and self.firecrawl_api_key():
             searchers.append(FirecrawlCrawler(self))
         if self.llm_fallback_enabled():
@@ -508,6 +526,29 @@ Preis: {price}
         if configured is None:
             configured = self._read_yaml_path('llm_fallback_enabled', False)
         return _to_bool(configured)
+
+    def ai_scraper_enabled(self):
+        configured = self._read_yaml_path("ai_scraper.enabled", False)
+        return _to_bool(configured)
+
+    def ai_scraper_provider(self):
+        return self._read_yaml_path("ai_scraper.provider", "openrouter")
+
+    def ai_scraper_api_key(self):
+        return self._read_yaml_path("ai_scraper.api_key", None)
+
+    def ai_scraper_model(self):
+        return self._read_yaml_path("ai_scraper.model", None)
+
+    def ai_scraper_fallback_model(self):
+        return self._read_yaml_path("ai_scraper.fallback_model", None)
+
+    def ai_scraper_learning_enabled(self):
+        configured = self._read_yaml_path("ai_scraper.learning", False)
+        return _to_bool(configured)
+
+    def ai_scraper_memory_path(self):
+        return self._read_yaml_path("ai_scraper.memory_path", None)
 
     def zyte_api_key(self):
         return self._read_yaml_path(
@@ -850,6 +891,45 @@ class Config(CaptchaEnvironmentConfig):  # pylint: disable=too-many-public-metho
         if env_enabled is not None:
             return _to_bool(env_enabled)
         return super().llm_fallback_enabled()
+
+    def ai_scraper_enabled(self):
+        env_enabled = Env.OPENHOUSE_AI_SCRAPER_ENABLED()
+        if env_enabled is not None:
+            return _to_bool(env_enabled)
+        return super().ai_scraper_enabled()
+
+    def ai_scraper_provider(self):
+        return (
+            Env.OPENHOUSE_AI_SCRAPER_PROVIDER()
+            or super().ai_scraper_provider()
+        )
+
+    def ai_scraper_api_key(self):
+        return (
+            Env.OPENHOUSE_AI_SCRAPER_API_KEY()
+            or super().ai_scraper_api_key()
+        )
+
+    def ai_scraper_model(self):
+        return Env.OPENHOUSE_AI_SCRAPER_MODEL() or super().ai_scraper_model()
+
+    def ai_scraper_fallback_model(self):
+        return (
+            Env.OPENHOUSE_AI_SCRAPER_FALLBACK_MODEL()
+            or super().ai_scraper_fallback_model()
+        )
+
+    def ai_scraper_learning_enabled(self):
+        env_learning = Env.OPENHOUSE_AI_SCRAPER_LEARNING()
+        if env_learning is not None:
+            return _to_bool(env_learning)
+        return super().ai_scraper_learning_enabled()
+
+    def ai_scraper_memory_path(self):
+        return (
+            Env.OPENHOUSE_AI_SCRAPER_MEMORY_PATH()
+            or super().ai_scraper_memory_path()
+        )
 
     def immoscout_cookie(self):
         return Env.OPENHOUSE_IS24_COOKIE() or super().immoscout_cookie()

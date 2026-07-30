@@ -48,6 +48,7 @@ Every original workflow suppressed its primary failure with `|| true` or
 | OH-10 | Confirmed | README counts were hand-written | Medium |
 | OH-11 | Confirmed | no breaker/recovery/classification/doc-claim coverage | High |
 
-AI Scraper was not present in the supplied workspace. It is a separate remote
-repository and is covered by an exact remaining-work plan rather than unverified
-changes.
+At the time of this baseline, AI Scraper was not present in the supplied workspace,
+so no AI Scraper change was claimed here. The later Prime integration and its test
+evidence are recorded in `docs/AI_SCRAPER_REMAINING_WORK.md` and
+`docs/IMPLEMENTATION_STATUS.md`.

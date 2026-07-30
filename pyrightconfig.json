@@ -4,6 +4,7 @@
     "openhouse/bot_events.py",
     "openhouse/challenges.py",
     "openhouse/circuit_breaker.py",
+    "openhouse/crawler/ai_scraper_prime.py",
     "openhouse/crawler_runner.py",
     "openhouse/failure_classification.py",
     "openhouse/filter.py",

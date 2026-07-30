@@ -9,6 +9,20 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "ai-scraper-prime"
+version = "2.0.0"
+source = { git = "https://github.com/masood1996-geo/ai-scraper-prime.git#8898b8dd9a95e82ff49458fa32ecee84a2099be9" }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "click" },
+    { name = "lxml" },
+    { name = "openai" },
+    { name = "requests" },
+    { name = "rich" },
+    { name = "undetected-chromedriver" },
+]
+
+[[package]]
 name = "aiohappyeyeballs"
 version = "2.6.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2041,6 +2055,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ai-scraper = [
+    { name = "ai-scraper-prime" },
+]
 dev = [
     { name = "build" },
     { name = "coverage", extra = ["toml"] },
@@ -2055,6 +2072,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ai-scraper-prime", marker = "extra == 'ai-scraper'", git = "https://github.com/masood1996-geo/ai-scraper-prime.git" },
     { name = "apprise", specifier = ">=1.7.0" },
     { name = "backoff", specifier = ">=2.2.1" },
     { name = "beautifulsoup4", specifier = ">=4.11.0" },
@@ -2091,7 +2109,7 @@ requires-dist = [
     { name = "setuptools", specifier = ">=83.0.0" },
     { name = "undetected-chromedriver", specifier = ">=3.5.5" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["dev", "ai-scraper"]
 
 [[package]]
 name = "outcome"

@@ -217,3 +217,15 @@ slack:
 # (F12) go to the "Network" tab, then "Cookies" and copy the value of the
 # "reese84" cookie.
 immoscout_cookie: ""
+
+# Optional AI Scraper Prime fallback. Install with:
+#   python -m pip install -e ".[ai-scraper]"
+# Prefer OPENHOUSE_AI_SCRAPER_API_KEY over storing a key in this file.
+ai_scraper:
+  enabled: false
+  provider: openrouter
+  api_key: ""
+  model:
+  fallback_model:
+  learning: false
+  memory_path:

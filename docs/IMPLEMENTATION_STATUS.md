@@ -38,12 +38,15 @@ circuit breakers, bounded recovery, and structured process-local events.
   when explicitly enabled.
 - Dynamically discovered non-Berlin sources.
 - LLM extraction and adaptive strategy memory.
+- AI Scraper Prime fallback through the opt-in `AIScraperPrimeCrawler` adapter.
 
 ## Standalone
 
 - The browser-session helper in `openhouse/captcha_solver.py` is separate from the
   older synchronous provider interface under `openhouse/captcha/`.
-- AI Scraper is a separate repository. OpenHouse has no runtime dependency on it.
+- AI Scraper Prime is a separate, independently usable repository. OpenHouse has
+  a tested optional dependency and adapter; it is not part of the default install
+  or default crawler path.
 
 ## Planned
 
@@ -85,6 +88,7 @@ live services.
 | Persistent deduplication | `openhouse/idmaintainer.py` | filter pipeline | duplicate notification suppressed | ID/concurrency tests | Implemented |
 | Berlin catalog | `openhouse/source_catalog.py` | discovery/config | selected URLs reach hunter | source-report tests | Implemented |
 | Non-Berlin coverage | `openhouse/ai_discovery.py` | setup discovery | fallback candidates generated | limited discovery tests | Experimental |
+| AI Scraper Prime fallback | `openhouse/crawler/ai_scraper_prime.py` | opt-in fallback routing | normalized records enter normal OpenHouse processing | adapter contract tests | Experimental |
 | Universal challenge bypass | none | none | none | none | Unsupported |
 | Designed for repeated operation | runner loop | `run_bot` | scheduled cycles | resilience tests | Implemented |
 | Proven 24/7 uptime | external deployment evidence required | none in repository | none | none | Unsupported |

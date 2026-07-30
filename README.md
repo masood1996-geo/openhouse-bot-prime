@@ -62,7 +62,7 @@ evidence and limitations are in
 configuration and discovery
           |
           v
-source-specific crawlers -> generic parser -> optional managed/LLM fallback
+source-specific crawlers -> generic parser -> optional AI Scraper/managed fallback
           |
           v
 failure classifier -> circuit breakers -> bounded recovery or escalation
@@ -156,6 +156,29 @@ Optional Zyte and Firecrawl fallbacks require explicit enablement and credential
 They are external services with their own terms, availability, rate limits, and
 costs. CI mocks those integrations.
 
+AI Scraper Prime is a separate MIT-licensed package exposed through an opt-in
+OpenHouse adapter. Install the optional dependency and enable it explicitly:
+
+```bash
+python -m pip install -e ".[ai-scraper]"
+```
+
+```yaml
+ai_scraper:
+  enabled: true
+  provider: kilo
+  # Prefer OPENHOUSE_AI_SCRAPER_API_KEY.
+  api_key: ""
+  model: kilo-auto/free
+  fallback_model: ""
+  learning: false
+```
+
+The adapter calls `AIScraper.scrape(...)`, converts verified output into OpenHouse
+listing dictionaries, and feeds those records through the normal filter,
+deduplication, and notification path. It is disabled by default; provider cost,
+availability, and source permission remain operator responsibilities.
+
 ## Crawlers and source states
 
 The catalog and crawler inventory intentionally use different terms:
@@ -217,9 +240,10 @@ additional crawler, discovery, filtering, notification, and operational-event wo
 The typed event naming was adapted from the `claw-code-parity` pattern, as recorded
 in source comments. See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
 
-OpenHouse Bot Prime and AI Scraper are separate, conceptually related repositories.
-There is no package, import, submodule, or API dependency proving that AI Scraper
-powers OpenHouse.
+OpenHouse Bot Prime and AI Scraper Prime remain independently usable repositories.
+When the `ai-scraper` extra and `ai_scraper.enabled` are selected, OpenHouse uses
+the tested `AIScraperPrimeCrawler` adapter as an optional fallback. AI Scraper does
+not replace OpenHouse's native crawlers, filtering, deduplication, or notifications.
 
 ## License
 

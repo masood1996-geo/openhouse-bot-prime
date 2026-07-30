@@ -50,6 +50,9 @@ dev = [
     "requests-mock>=1.12",
     "ruff>=0.12",
 ]
+ai-scraper = [
+    "ai-scraper-prime @ git+https://github.com/masood1996-geo/ai-scraper-prime.git",
+]
 
 [project.scripts]
 openhouse-bot = "openhouse.cli:main"
