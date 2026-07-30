@@ -1,0 +1,48 @@
+name: Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: uv sync --extra dev --frozen
+      - name: Reject syntax and undefined-name defects
+        run: uv run ruff check . --select E9,F63,F7,F82
+      - name: Check formatting of the reliability surface
+        run: >-
+          uv run ruff format --check
+          openhouse/challenges.py
+          openhouse/circuit_breaker.py
+          openhouse/failure_classification.py
+          openhouse/recovery.py
+          openhouse/redaction.py
+          openhouse/source_report.py
+          scripts/source_report.py
+          test/test_challenges.py
+          test/test_circuit_breaker.py
+          test/test_concurrent_dedup.py
+          test/test_failure_classification.py
+          test/test_hunter_reliability.py
+          test/test_proxy_pool.py
+          test/test_recovery_engine.py
+          test/test_redaction.py
+          test/test_source_report.py
+      - name: Check maintained typed surface
+        run: uv run pyright
+      - name: Verify generated source claims
+        run: uv run python scripts/source_report.py --check
+      - name: Build wheel and source distribution
+        run: uv run python -m build
+      - name: Smoke-test CLI
+        run: uv run openhouse-bot --help
+      - name: Audit installed dependencies
+        run: uv run pip-audit --progress-spinner off
