@@ -1,0 +1,42 @@
+from setuptools import setup, find_packages
+
+setup(
+    name="openhouse-bot",
+    version="1.2.0",
+    description="Berlin-focused property-listing workflow with typed operations, filtering, deduplication, and notifications",
+    author="OpenHouse Contributors",
+    license="AGPL-3.0-only",
+    python_requires=">=3.9",
+    packages=find_packages(),
+    install_requires=[
+        "python-dotenv>=1.0.0",
+        "python-telegram-bot>=20.0",
+        "backoff>=2.2.1",
+        "ruamel.yaml>=0.17",
+        "prompt_toolkit>=3.0.52",
+        "requests>=2.28.0",
+        "beautifulsoup4>=4.11.0",
+        "pyyaml>=6.0",
+        "lxml>=4.9.0",
+        "selenium>=4.0.0",
+        "requests-random-user-agent>=1.0.0",
+        "apprise>=1.7.0",
+        "flask>=3.0.0",
+        "flask-restful>=0.3.10",
+        "pytz>=2023.3",
+        "pydantic>=2.12.5",
+        "openai>=1.0.0",
+        "undetected-chromedriver>=3.5.5",
+        "questionary>=2.0.0",
+        "ddgs>=9.8.0",
+        "setuptools>=68.0.0",
+        "firebase-admin>=6.0.0",
+        "firecrawl-py>=4.13.0",
+    ],
+    entry_points={
+        "console_scripts": [
+            "openhouse-bot=openhouse.cli:main",
+        ],
+    },
+    url="https://github.com/masood1996-geo/openhouse-bot-prime",
+)
