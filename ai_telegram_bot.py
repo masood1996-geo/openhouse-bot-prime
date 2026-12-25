@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""AntiGravity Finder Bot — AI-powered Berlin apartment hunting Telegram bot.
+"""OpenHouse Bot — AI-powered Berlin apartment hunting Telegram bot.
 Combines OpenHouse's crawling engine with an AI conversational interface.
 
 IMPROVEMENTS adopted from GitHub research:
@@ -182,7 +182,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_chat_ids()
 
     welcome = (
-        "Welcome to AntiGravity Finder Bot!\n\n"
+        "Welcome to OpenHouse Bot!\n\n"
         "I hunt Berlin apartments for you 24/7.\n\n"
         "What I can do:\n"
         "- Scrape 10+ Berlin housing portals every 10 minutes\n"
@@ -373,7 +373,7 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         error_lines.append(f"  {crawler_name}: {count} errors")
 
     status_msg = (
-        f"=== AntiGravity Finder Bot Status ===\n\n"
+        f"=== OpenHouse Bot Status ===\n\n"
         f"Uptime: {uptime}\n"
         f"Registered users: {len(registered_chat_ids)}\n"
         f"AI Brain: {'Active' if ai_brain else 'Disabled'}\n\n"
@@ -698,7 +698,7 @@ def run_bot():
     load_chat_ids()
 
     logger.info("=" * 60)
-    logger.info("AntiGravity Finder Bot")
+    logger.info("OpenHouse Bot")
     logger.info("=" * 60)
     logger.info("Telegram bot configured")
     if _AI_API_KEY and _AI_PROVIDER:

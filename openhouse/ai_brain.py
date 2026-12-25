@@ -14,7 +14,7 @@ from openhouse.logging import logger
 BLACKBOX_API_URL = "https://api.blackbox.ai/chat/completions"
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-SYSTEM_PROMPT = """You are AntiGravity Finder Bot — a smart Berlin apartment hunting assistant.
+SYSTEM_PROMPT = """You are OpenHouse Bot — a smart Berlin apartment hunting assistant.
 You help users manage their apartment search preferences and answer questions about Berlin housing.
 
 The user's current preferences are:
@@ -149,8 +149,8 @@ class AIBrain:
             }
             # OpenRouter requires HTTP-Referer header
             if self.provider == "openrouter":
-                headers["HTTP-Referer"] = "https://github.com/antigravity-finder"
-                headers["X-Title"] = "AntiGravity Finder Bot"
+                headers["HTTP-Referer"] = "https://github.com/masood1996-geo/openhouse-bot-prime"
+                headers["X-Title"] = "OpenHouse Bot"
 
             response = requests.post(
                 self.api_url,

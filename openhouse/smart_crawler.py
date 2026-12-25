@@ -447,8 +447,8 @@ async def _smart_crawl_browser_use(site_config: dict) -> List[Dict]:
         extra_headers = {}
         if provider == "openrouter":
             extra_headers = {
-                "HTTP-Referer": "https://github.com/antigravity-finder",
-                "X-Title": "AntiGravity Finder Bot",
+                "HTTP-Referer": "https://github.com/masood1996-geo/openhouse-bot-prime",
+                "X-Title": "OpenHouse Bot",
             }
 
         llm = ChatOpenAI(

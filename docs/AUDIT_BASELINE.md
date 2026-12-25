@@ -7,7 +7,6 @@ Recorded on 2026-07-30 before repair work.
 - Canonical source: `masood1996-geo/openhouse-bot`
 - Source branch: `main`
 - Source commit: `71f4ef2`
-- Repair branch: `agent/audit-repair-openhouse-prime`
 - Pre-existing dirty files: none in the canonical checkout or either supplied
   nested checkout
 - Python available to the shell: 3.13.14
